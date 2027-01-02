@@ -93,6 +93,7 @@ import com.tunecloud.app.ui.components.EditConnectionBottomSheet
 import com.tunecloud.app.ui.components.ExpressiveLoader
 import com.tunecloud.app.ui.screens.detail.AlbumDetailScreen
 import com.tunecloud.app.ui.screens.detail.ArtistDetailScreen
+import com.tunecloud.app.ui.screens.detail.FavoritesScreen
 import com.tunecloud.app.ui.screens.detail.PlaylistDetailScreen
 import com.tunecloud.app.ui.screens.home.HomeScreen
 import com.tunecloud.app.ui.screens.library.LibraryScreen
@@ -125,6 +126,7 @@ import javax.inject.Inject
 @Serializable data object LibraryRoute
 @Serializable data object SearchRoute
 @Serializable data object SettingsRoute
+@Serializable data object FavoritesRoute
 @Serializable data class AlbumDetailRoute(val albumId: String)
 @Serializable data class ArtistDetailRoute(val artistId: String)
 @Serializable data class PlaylistDetailRoute(val playlistId: String)
@@ -442,6 +444,7 @@ private fun AuthenticatedAppShell(
                     composable<HomeRoute> {
                         HomeScreen(
                             onOpenAlbum = { navController.navigate(AlbumDetailRoute(it)) },
+                            onOpenFavorites = { navController.navigate(FavoritesRoute) },
                             onOpenLibrary = {
                                 navController.navigate(LibraryRoute) {
                                     popUpTo(navController.graph.findStartDestination().id) {
@@ -504,6 +507,16 @@ private fun AuthenticatedAppShell(
                         val route = entry.toRoute<PlaylistDetailRoute>()
                         PlaylistDetailScreen(
                             playlistId = route.playlistId,
+                            onBack = { navController.popBackStack() },
+                            onOpenAlbum = { navController.navigate(AlbumDetailRoute(it)) },
+                            onOpenArtist = { navController.navigate(ArtistDetailRoute(it)) },
+                            onEditConnection = openEditConnection,
+                            bottomContentPadding = bottomPadding,
+                        )
+                    }
+
+                    composable<FavoritesRoute> {
+                        FavoritesScreen(
                             onBack = { navController.popBackStack() },
                             onOpenAlbum = { navController.navigate(AlbumDetailRoute(it)) },
                             onOpenArtist = { navController.navigate(ArtistDetailRoute(it)) },
@@ -715,6 +728,7 @@ private fun AuthenticatedAppShell(
                     onCollapse = { nowPlayingExpanded = false },
                     onOpenAlbum = { albumId -> navController.navigate(AlbumDetailRoute(albumId)) },
                     onOpenArtist = { artistId -> navController.navigate(ArtistDetailRoute(artistId)) },
+                    onOpenFavorites = { navController.navigate(FavoritesRoute) },
                 )
             }
 

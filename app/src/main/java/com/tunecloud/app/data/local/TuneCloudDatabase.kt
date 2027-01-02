@@ -10,27 +10,35 @@ import androidx.room.Query
 import androidx.room.RoomDatabase
 import kotlinx.coroutines.flow.Flow
 
-@Entity(tableName = "search_history")
-data class SearchHistoryEntity(
-    @PrimaryKey val query: String,
+@Entity(tableName = "recent_searches")
+data class RecentSearchEntity(
+    @PrimaryKey val key: String,
+    val itemId: String,
+    val type: String,
+    val title: String,
+    val subtitle: String = "",
+    val coverArtId: String? = null,
     val timestampMs: Long = System.currentTimeMillis(),
 )
 
 @Dao
 interface SearchHistoryDao {
-    @Query("SELECT query FROM search_history ORDER BY timestampMs DESC LIMIT 12")
-    fun observeRecent(): Flow<List<String>>
+    @Query("SELECT * FROM recent_searches ORDER BY timestampMs DESC LIMIT 20")
+    fun observeRecent(): Flow<List<RecentSearchEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsert(item: SearchHistoryEntity)
+    suspend fun upsert(item: RecentSearchEntity)
 
-    @Query("DELETE FROM search_history")
+    @Query("DELETE FROM recent_searches WHERE key = :key")
+    suspend fun deleteByKey(key: String)
+
+    @Query("DELETE FROM recent_searches")
     suspend fun clearAll()
 }
 
 @Database(
-    entities = [SearchHistoryEntity::class],
-    version = 1,
+    entities = [RecentSearchEntity::class],
+    version = 2,
     exportSchema = false,
 )
 abstract class TuneCloudDatabase : RoomDatabase() {

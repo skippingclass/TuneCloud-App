@@ -3,8 +3,8 @@ package com.tunecloud.app.data.repository
 import com.tunecloud.app.data.api.LrcParser
 import com.tunecloud.app.data.api.OpenSubsonicApi
 import com.tunecloud.app.data.api.TuneCloudLyricsClient
+import com.tunecloud.app.data.local.RecentSearchEntity
 import com.tunecloud.app.data.local.SearchHistoryDao
-import com.tunecloud.app.data.local.SearchHistoryEntity
 import com.tunecloud.app.domain.model.Album
 import com.tunecloud.app.domain.model.AlbumListType
 import com.tunecloud.app.domain.model.Artist
@@ -14,6 +14,8 @@ import com.tunecloud.app.domain.model.Lyrics
 import com.tunecloud.app.domain.model.LyricsAttribution
 import com.tunecloud.app.domain.model.MotionCoverInfo
 import com.tunecloud.app.domain.model.Playlist
+import com.tunecloud.app.domain.model.RecentSearchItem
+import com.tunecloud.app.domain.model.RecentSearchType
 import com.tunecloud.app.domain.model.RemotePlayQueue
 import com.tunecloud.app.domain.model.ScanStatus
 import com.tunecloud.app.domain.model.SearchResults
@@ -21,6 +23,7 @@ import com.tunecloud.app.domain.model.Song
 import com.tunecloud.app.domain.model.StarredContent
 import com.tunecloud.app.domain.repository.LibraryRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -33,10 +36,23 @@ class LibraryRepositoryImpl @Inject constructor(
 
     override suspend fun getAlbumList(type: AlbumListType, size: Int, offset: Int): Result<List<Album>> =
         runCatching {
-            api.getAlbumList2(type.apiValue, size, offset)
-                .requireOk()
-                .albumList2?.album.orEmpty()
-                .map { it.toDomain() }
+            if (type == AlbumListType.MOST_TRACKS) {
+                val fetchSize = maxOf(size, 500)
+                api.getAlbumList2(AlbumListType.ALPHABETICAL_BY_NAME.apiValue, fetchSize, 0)
+                    .requireOk()
+                    .albumList2?.album.orEmpty()
+                    .map { it.toDomain() }
+                    .sortedWith(
+                        compareByDescending<Album> { it.songCount }
+                            .thenByDescending { it.durationSec }
+                            .thenBy { it.title.lowercase() }
+                    )
+            } else {
+                api.getAlbumList2(type.apiValue, size, offset)
+                    .requireOk()
+                    .albumList2?.album.orEmpty()
+                    .map { it.toDomain() }
+            }
         }
 
     override suspend fun getArtists(): Result<List<Artist>> = runCatching {
@@ -276,13 +292,40 @@ class LibraryRepositoryImpl @Inject constructor(
         api.getScanStatus().requireOk().scanStatus?.toDomain() ?: ScanStatus(scanning = false)
     }
 
-    override fun observeSearchHistory(): Flow<List<String>> = searchHistoryDao.observeRecent()
-
-    override suspend fun recordSearchQuery(query: String) {
-        val clean = query.trim()
-        if (clean.length >= 2) {
-            searchHistoryDao.upsert(SearchHistoryEntity(query = clean))
+    override fun observeSearchHistory(): Flow<List<RecentSearchItem>> =
+        searchHistoryDao.observeRecent().map { entities ->
+            entities.mapNotNull { entity ->
+                val parsedType = runCatching { RecentSearchType.valueOf(entity.type) }.getOrNull()
+                    ?: return@mapNotNull null
+                RecentSearchItem(
+                    key = entity.key,
+                    itemId = entity.itemId,
+                    type = parsedType,
+                    title = entity.title,
+                    subtitle = entity.subtitle,
+                    coverArtId = entity.coverArtId,
+                    timestampMs = entity.timestampMs,
+                )
+            }
         }
+
+    override suspend fun recordRecentSearch(item: RecentSearchItem) {
+        if (item.itemId.isBlank() || item.title.isBlank()) return
+        searchHistoryDao.upsert(
+            RecentSearchEntity(
+                key = item.key,
+                itemId = item.itemId,
+                type = item.type.name,
+                title = item.title,
+                subtitle = item.subtitle,
+                coverArtId = item.coverArtId,
+                timestampMs = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    override suspend fun removeRecentSearch(key: String) {
+        searchHistoryDao.deleteByKey(key)
     }
 
     override suspend fun clearSearchHistory() {

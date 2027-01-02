@@ -123,7 +123,7 @@ enum class LibraryTab(val label: String) {
 data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.ALBUMS,
     val filterText: String = "",
-    val albumSort: AlbumListType = AlbumListType.NEWEST,
+    val albumSort: AlbumListType = AlbumListType.MOST_TRACKS,
     val gridDensity: GridDensity = GridDensity.STANDARD,
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
@@ -925,6 +925,7 @@ fun LibraryScreen(
 
     if (sortMenuExpanded) {
         val sortOptions = listOf(
+            AlbumListType.MOST_TRACKS,
             AlbumListType.NEWEST,
             AlbumListType.RECENT,
             AlbumListType.ALPHABETICAL_BY_NAME,

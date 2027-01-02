@@ -46,6 +46,7 @@ enum class StreamQuality(
 }
 
 enum class AlbumListType(val apiValue: String, val label: String) {
+    MOST_TRACKS("alphabeticalByName", "По трекам"),
     RECENT("recent", "Недавние"),
     NEWEST("newest", "Новые"),
     FREQUENT("frequent", "Частые"),

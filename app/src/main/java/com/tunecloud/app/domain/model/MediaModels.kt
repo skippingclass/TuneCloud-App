@@ -129,3 +129,19 @@ data class StarredContent(
     val albums: List<Album> = emptyList(),
     val songs: List<Song> = emptyList(),
 )
+
+enum class RecentSearchType {
+    SONG,
+    ALBUM,
+    ARTIST,
+}
+
+data class RecentSearchItem(
+    val key: String,
+    val itemId: String,
+    val type: RecentSearchType,
+    val title: String,
+    val subtitle: String = "",
+    val coverArtId: String? = null,
+    val timestampMs: Long = System.currentTimeMillis(),
+)

@@ -77,14 +77,25 @@
 
     <!-- Search -->
     <string name="search_title">Search</string>
-    <string name="search_placeholder">Tracks, albums, artists…</string>
+    <string name="search_placeholder">What do you want to listen to?</string>
     <string name="search_filter_all">All</string>
-    <string name="search_recent">Recent searches</string>
-    <string name="search_prompt">Type to search your server</string>
+    <string name="search_recent">Recents</string>
+    <string name="search_clear_recent">Clear recent searches</string>
+    <string name="search_prompt">Search tracks, albums, and artists</string>
     <string name="search_empty">Nothing found for “%1$s”</string>
     <string name="search_section_albums">Albums · %1$d</string>
     <string name="search_section_artists">Artists · %1$d</string>
     <string name="search_section_songs">Tracks · %1$d</string>
+    <string name="search_type_song">Song</string>
+    <string name="search_type_album">Album</string>
+    <string name="search_type_artist">Artist</string>
+    <string name="search_remove_recent">Remove from recents</string>
+
+    <!-- Favorites -->
+    <string name="favorites_title">Favorites</string>
+    <string name="favorites_search_placeholder">Find in favorites…</string>
+    <string name="favorites_empty_title">No favorites yet</string>
+    <string name="favorites_empty_subtitle">Tap the heart on any track to save it here</string>
 
     <!-- Album / Artist / Playlist Details -->
     <string name="album_load_error">Failed to load album</string>
@@ -116,6 +127,7 @@
     <string name="source_mix">Playing from mix</string>
     <string name="source_queue">Playing from</string>
     <string name="source_queue_title">Queue</string>
+    <string name="source_playing_from_queue">Playing from queue</string>
     <string name="now_playing_add_to_playlist">Add to playlist</string>
     <string name="now_playing_lyrics">Lyrics</string>
     <string name="now_playing_sleep_timer">Sleep timer</string>
@@ -148,6 +160,8 @@
     <string name="action_add_to_playlist">Add to playlist</string>
     <string name="action_go_to_album">Go to album</string>
     <string name="action_go_to_artist">Go to artist</string>
+    <string name="action_go_to_queue">Go to queue</string>
+    <string name="action_share">Share</string>
     <string name="playlist_create_and_add">Create “%1$s” &amp; add</string>
     <string name="feedback_added_to_playlist">Added to playlist</string>
     <string name="feedback_playlist_created">Playlist “%1$s” created</string>
@@ -213,6 +227,7 @@
     <string name="seekbar_waveform">Waveform (Namida)</string>
     <string name="seekbar_slim">Minimal (Spotify / TuneCloud)</string>
     <string name="font_google_sans">Google Sans</string>
+    <string name="sort_by_tracks">By tracks</string>
     <string name="sort_recent">Recent</string>
     <string name="sort_newest">Newest</string>
     <string name="sort_frequent">Most played</string>

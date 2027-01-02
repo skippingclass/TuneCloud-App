@@ -271,6 +271,7 @@ class HomeViewModel @Inject constructor(
 @Composable
 fun HomeScreen(
     onOpenAlbum: (String) -> Unit,
+    onOpenFavorites: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenSettings: () -> Unit,
     onEditConnection: () -> Unit = onOpenSettings,
@@ -416,7 +417,7 @@ fun HomeScreen(
                         OnRepeatCompactGrid(
                             albums = state.onRepeatAlbums,
                             coverUrlProvider = { viewModel.coverUrl(it, 200) },
-                            onLikedClick = viewModel::playLikedSongs,
+                            onLikedClick = onOpenFavorites,
                             onAlbumClick = onOpenAlbum,
                             modifier = Modifier.padding(horizontal = 18.dp),
                         )

@@ -4,11 +4,11 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,22 +22,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,15 +44,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tunecloud.app.R
+import com.tunecloud.app.domain.model.Album
+import com.tunecloud.app.domain.model.Artist
 import com.tunecloud.app.domain.model.Playlist
-import com.tunecloud.app.ui.theme.tr
+import com.tunecloud.app.domain.model.RecentSearchItem
+import com.tunecloud.app.domain.model.RecentSearchType
 import com.tunecloud.app.domain.model.SearchResults
 import com.tunecloud.app.domain.model.Song
 import com.tunecloud.app.domain.repository.AuthRepository
@@ -63,13 +71,14 @@ import com.tunecloud.app.player.PlaybackSourceType
 import com.tunecloud.app.player.PlayerController
 import com.tunecloud.app.ui.components.AddToPlaylistDialog
 import com.tunecloud.app.ui.components.AlbumCard
-import com.tunecloud.app.ui.components.ArtistRow
+import com.tunecloud.app.ui.components.ArtworkFallback
 import com.tunecloud.app.ui.components.ConnectionErrorState
+import com.tunecloud.app.ui.components.CoverArtwork
 import com.tunecloud.app.ui.components.ExpressiveLoader
-import com.tunecloud.app.ui.components.SectionHeaderRow
 import com.tunecloud.app.ui.components.SongActionsBottomSheet
 import com.tunecloud.app.ui.components.SongListRow
 import com.tunecloud.app.ui.theme.LocalHairlineBorder
+import com.tunecloud.app.ui.theme.tr
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -87,11 +96,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class SearchFilter(val label: String) {
-    ALL("Все"),
-    SONGS("Треки"),
-    ALBUMS("Альбомы"),
-    ARTISTS("Артисты"),
+enum class SearchFilter {
+    ALL,
+    SONGS,
+    ALBUMS,
+    ARTISTS,
 }
 
 data class SearchUiState(
@@ -99,7 +108,7 @@ data class SearchUiState(
     val filter: SearchFilter = SearchFilter.ALL,
     val isSearching: Boolean = false,
     val results: SearchResults = SearchResults(),
-    val history: List<String> = emptyList(),
+    val recents: List<RecentSearchItem> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val error: String? = null,
 )
@@ -119,8 +128,8 @@ class SearchViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            libraryRepository.observeSearchHistory().collect { history ->
-                _uiState.update { it.copy(history = history) }
+            libraryRepository.observeSearchHistory().collect { items ->
+                _uiState.update { it.copy(recents = items) }
             }
         }
         refreshPlaylists()
@@ -136,12 +145,19 @@ class SearchViewModel @Inject constructor(
         }
         viewModelScope.launch {
             combine(
-                queryFlow.debounce(280L).distinctUntilChanged(),
+                queryFlow.debounce(260L).distinctUntilChanged(),
                 retryTrigger.onStart { emit(Unit) },
             ) { q, _ -> q }
                 .collectLatest { q ->
                     if (q.isBlank()) {
-                        _uiState.update { it.copy(results = SearchResults(), isSearching = false, error = null) }
+                        _uiState.update {
+                            it.copy(
+                                results = SearchResults(),
+                                isSearching = false,
+                                error = null,
+                                filter = SearchFilter.ALL,
+                            )
+                        }
                     } else {
                         performSearch(q)
                     }
@@ -168,11 +184,79 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(filter = filter) }
     }
 
-    fun selectHistoryQuery(q: String) = onQueryChange(q)
-
     fun retrySearch() {
         if (_uiState.value.query.isNotBlank()) {
             retryTrigger.tryEmit(Unit)
+        }
+    }
+
+    fun recordRecentSong(song: Song) {
+        viewModelScope.launch {
+            libraryRepository.recordRecentSearch(
+                RecentSearchItem(
+                    key = "${RecentSearchType.SONG.name}:${song.id}",
+                    itemId = song.id,
+                    type = RecentSearchType.SONG,
+                    title = song.title,
+                    subtitle = song.artist,
+                    coverArtId = song.coverArtId,
+                )
+            )
+        }
+    }
+
+    fun recordRecentAlbum(album: Album) {
+        viewModelScope.launch {
+            libraryRepository.recordRecentSearch(
+                RecentSearchItem(
+                    key = "${RecentSearchType.ALBUM.name}:${album.id}",
+                    itemId = album.id,
+                    type = RecentSearchType.ALBUM,
+                    title = album.title,
+                    subtitle = album.artist,
+                    coverArtId = album.coverArtId,
+                )
+            )
+        }
+    }
+
+    fun recordRecentArtist(artist: Artist) {
+        viewModelScope.launch {
+            libraryRepository.recordRecentSearch(
+                RecentSearchItem(
+                    key = "${RecentSearchType.ARTIST.name}:${artist.id}",
+                    itemId = artist.id,
+                    type = RecentSearchType.ARTIST,
+                    title = artist.name,
+                    subtitle = "",
+                    coverArtId = artist.coverArtId,
+                )
+            )
+        }
+    }
+
+    fun touchRecent(item: RecentSearchItem) {
+        viewModelScope.launch {
+            libraryRepository.recordRecentSearch(item.copy(timestampMs = System.currentTimeMillis()))
+        }
+    }
+
+    fun playRecentSong(item: RecentSearchItem) {
+        viewModelScope.launch {
+            libraryRepository.recordRecentSearch(item.copy(timestampMs = System.currentTimeMillis()))
+            libraryRepository.getSong(item.itemId).onSuccess { song ->
+                playerController.playSongs(
+                    songs = listOf(song),
+                    startIndex = 0,
+                    source = PlaybackSource(PlaybackSourceType.SEARCH, item.title),
+                )
+            }
+        }
+    }
+
+    fun removeRecent(key: String) {
+        viewModelScope.launch {
+            libraryRepository.removeRecentSearch(key)
         }
     }
 
@@ -227,9 +311,6 @@ class SearchViewModel @Inject constructor(
         _uiState.update { it.copy(isSearching = true, error = null) }
         libraryRepository.search(query).fold(
             onSuccess = { res ->
-                if (!res.isEmpty) {
-                    libraryRepository.recordSearchQuery(query)
-                }
                 _uiState.update { it.copy(results = res, isSearching = false) }
             },
             onFailure = { e ->
@@ -239,7 +320,6 @@ class SearchViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(
     onOpenAlbum: (String) -> Unit,
@@ -251,55 +331,119 @@ fun SearchScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val playbackState by viewModel.playerController.state.collectAsStateWithLifecycle()
     val hairline = LocalHairlineBorder.current
+    val focusManager = LocalFocusManager.current
     var activeSongMenuId by remember { mutableStateOf<String?>(null) }
     var songForPlaylist by remember { mutableStateOf<Song?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Text(
-            text = tr(R.string.search_title),
-            style = MaterialTheme.typography.headlineLarge,
-            modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 8.dp),
-        )
-
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = viewModel::onQueryChange,
-            placeholder = { Text(tr(R.string.search_placeholder)) },
-            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onQueryChange("") }) {
-                        Icon(Icons.Rounded.Close, contentDescription = tr(R.string.common_clear))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(50),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-            ),
+        // Spotify-style sleek compact search bar at top
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp),
-        )
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (state.query.isNotEmpty()) {
+                IconButton(
+                    onClick = {
+                        viewModel.onQueryChange("")
+                        focusManager.clearFocus()
+                    },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = tr(R.string.common_back),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
 
-        // Namida-style connected count filter chips when results exist
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(0.8.dp, hairline),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(46.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (state.query.isEmpty()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (state.query.isEmpty()) {
+                            Text(
+                                text = tr(R.string.search_placeholder),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = state.query,
+                            onValueChange = viewModel::onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(
+                                onSearch = { focusManager.clearFocus() },
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (state.query.isNotEmpty()) {
+                        IconButton(
+                            onClick = { viewModel.onQueryChange("") },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = tr(R.string.common_clear),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Spotify-style horizontal filter pills when results exist
         if (state.query.isNotBlank() && !state.results.isEmpty) {
-            Spacer(Modifier.height(10.dp))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 8.dp),
             ) {
                 items(SearchFilter.entries) { filter ->
-                    val countSuffix = when (filter) {
-                        SearchFilter.ALL -> ""
-                        SearchFilter.SONGS -> " · ${state.results.songs.size}"
-                        SearchFilter.ALBUMS -> " · ${state.results.albums.size}"
-                        SearchFilter.ARTISTS -> " · ${state.results.artists.size}"
+                    val available = when (filter) {
+                        SearchFilter.ALL -> true
+                        SearchFilter.SONGS -> state.results.songs.isNotEmpty()
+                        SearchFilter.ALBUMS -> state.results.albums.isNotEmpty()
+                        SearchFilter.ARTISTS -> state.results.artists.isNotEmpty()
                     }
+                    if (!available) return@items
+
                     val filterLabel = when (filter) {
                         SearchFilter.ALL -> tr(R.string.search_filter_all)
                         SearchFilter.SONGS -> tr(R.string.library_tab_songs)
@@ -323,19 +467,17 @@ fun SearchScreen(
                         border = if (selected) null else BorderStroke(0.8.dp, hairline),
                     ) {
                         Text(
-                            text = "$filterLabel$countSuffix",
+                            text = filterLabel,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             ),
                             color = pillFg,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
 
         when {
             state.isSearching -> {
@@ -345,57 +487,111 @@ fun SearchScreen(
             }
 
             state.query.isBlank() -> {
-                if (state.history.isNotEmpty()) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(tr(R.string.search_recent), style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = viewModel::clearHistory) {
-                                Text(tr(R.string.common_clear))
-                            }
+                if (state.recents.isNotEmpty()) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            top = 6.dp,
+                            bottom = bottomContentPadding.calculateBottomPadding() + 28.dp,
+                        ),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        item(key = "recents_header") {
+                            Text(
+                                text = tr(R.string.search_recent),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            )
                         }
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            state.history.forEach { term ->
+
+                        items(state.recents, key = { it.key }) { item ->
+                            val isActive = when (item.type) {
+                                RecentSearchType.SONG -> playbackState.currentSong?.id == item.itemId
+                                RecentSearchType.ALBUM -> playbackState.currentSong?.albumId == item.itemId
+                                RecentSearchType.ARTIST -> false
+                            }
+                            SpotifyRecentRow(
+                                item = item,
+                                coverUrl = viewModel.coverUrl(item.coverArtId, 240),
+                                isActive = isActive,
+                                onClick = {
+                                    focusManager.clearFocus()
+                                    when (item.type) {
+                                        RecentSearchType.SONG -> viewModel.playRecentSong(item)
+                                        RecentSearchType.ALBUM -> {
+                                            viewModel.touchRecent(item)
+                                            onOpenAlbum(item.itemId)
+                                        }
+                                        RecentSearchType.ARTIST -> {
+                                            viewModel.touchRecent(item)
+                                            onOpenArtist(item.itemId)
+                                        }
+                                    }
+                                },
+                                onRemove = { viewModel.removeRecent(item.key) },
+                                modifier = Modifier.animateItem(),
+                            )
+                        }
+
+                        item(key = "clear_recents_btn") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 20.dp, bottom = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Surface(
-                                    onClick = { viewModel.selectHistoryQuery(term) },
+                                    onClick = viewModel::clearHistory,
                                     shape = RoundedCornerShape(50),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     border = BorderStroke(0.8.dp, hairline),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.History,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            text = term,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
+                                    Text(
+                                        text = tr(R.string.search_clear_recent),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+                                    )
                                 }
                             }
                         }
                     }
                 } else {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 32.dp)
+                            .padding(bottom = bottomContentPadding.calculateBottomPadding()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(30.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = tr(R.string.search_placeholder),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
                         Text(
                             text = tr(R.string.search_prompt),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
                     }
                 }
@@ -417,40 +613,34 @@ fun SearchScreen(
             }
 
             state.results.isEmpty -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = bottomContentPadding.calculateBottomPadding()),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
                         text = state.error ?: tr(R.string.search_empty, state.query),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
 
             else -> {
-                val showAlbums = state.filter in setOf(SearchFilter.ALL, SearchFilter.ALBUMS) &&
-                    state.results.albums.isNotEmpty()
-                val showArtists = state.filter in setOf(SearchFilter.ALL, SearchFilter.ARTISTS) &&
-                    state.results.artists.isNotEmpty()
-                val showSongs = state.filter in setOf(SearchFilter.ALL, SearchFilter.SONGS) &&
-                    state.results.songs.isNotEmpty()
-
-                LazyColumn(
-                    contentPadding = PaddingValues(
-                        bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    if (showAlbums) {
-                        if (state.filter == SearchFilter.ALBUMS) {
-                            item(key = "sec_albums_header") {
-                                SectionHeaderRow(
-                                    title = tr(R.string.search_section_albums, state.results.albums.size),
-                                    icon = Icons.Rounded.Album,
-                                    modifier = Modifier.padding(horizontal = 18.dp),
-                                )
-                            }
-                            val albumRows = state.results.albums.chunked(2)
+                when (state.filter) {
+                    SearchFilter.ALBUMS -> {
+                        val albumRows = state.results.albums.chunked(2)
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                top = 6.dp,
+                                bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
                             itemsIndexed(albumRows, key = { idx, row -> "al_row_${idx}_${row.first().id}" }) { _, rowAlbums ->
                                 Row(
                                     modifier = Modifier
@@ -462,7 +652,12 @@ fun SearchScreen(
                                         AlbumCard(
                                             album = album,
                                             coverUrl = viewModel.coverUrl(album.coverArtId, 440),
-                                            onClick = { onOpenAlbum(album.id) },
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                viewModel.recordRecentAlbum(album)
+                                                onOpenAlbum(album.id)
+                                            },
+                                            showMetaFooter = true,
                                             modifier = Modifier.weight(1f),
                                         )
                                     }
@@ -471,78 +666,152 @@ fun SearchScreen(
                                     }
                                 }
                             }
-                        } else {
-                            item(key = "sec_albums") {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    SectionHeaderRow(
-                                        title = tr(R.string.search_section_albums, state.results.albums.size),
-                                        icon = Icons.Rounded.Album,
-                                        modifier = Modifier.padding(horizontal = 18.dp),
-                                    )
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = 16.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    ) {
-                                        items(state.results.albums, key = { "al_${it.id}" }) { album ->
-                                            AlbumCard(
-                                                album = album,
-                                                coverUrl = viewModel.coverUrl(album.coverArtId, 440),
-                                                onClick = { onOpenAlbum(album.id) },
-                                                modifier = Modifier.width(146.dp),
-                                            )
-                                        }
-                                    }
-                                }
+                        }
+                    }
+
+                    SearchFilter.ARTISTS -> {
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(state.results.artists, key = { "ar_${it.id}" }) { artist ->
+                                SpotifySearchEntityRow(
+                                    title = artist.name,
+                                    subtitle = if (artist.albumCount > 0) {
+                                        "${tr(R.string.search_type_artist)} · ${tr(R.string.common_albums_short, artist.albumCount)}"
+                                    } else {
+                                        tr(R.string.search_type_artist)
+                                    },
+                                    coverArtId = artist.coverArtId,
+                                    coverUrl = viewModel.coverUrl(artist.coverArtId, 240),
+                                    isCircle = true,
+                                    fallback = ArtworkFallback.ARTIST,
+                                    isActive = false,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.recordRecentArtist(artist)
+                                        onOpenArtist(artist.id)
+                                    },
+                                )
                             }
                         }
                     }
 
-                    if (showArtists) {
-                        item(key = "sec_artists") {
-                            SectionHeaderRow(
-                                title = tr(R.string.search_section_artists, state.results.artists.size),
-                                icon = Icons.Rounded.Person,
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                            )
-                        }
-                        items(state.results.artists, key = { "ar_${it.id}" }) { artist ->
-                            ArtistRow(
-                                artist = artist,
-                                coverUrl = viewModel.coverUrl(artist.coverArtId, 240),
-                                onClick = { onOpenArtist(artist.id) },
-                            )
+                    SearchFilter.SONGS -> {
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            itemsIndexed(state.results.songs, key = { idx, s -> "so_${s.id}_$idx" }) { index, song ->
+                                SongListRow(
+                                    song = song,
+                                    coverUrl = viewModel.coverUrl(song.coverArtId, 200),
+                                    isCurrent = playbackState.currentSong?.id == song.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.recordRecentSong(song)
+                                        viewModel.playerController.playSongs(
+                                            state.results.songs,
+                                            index,
+                                            source = PlaybackSource(
+                                                PlaybackSourceType.SEARCH,
+                                                state.query.trim(),
+                                            ),
+                                        )
+                                    },
+                                    onMoreClick = { activeSongMenuId = song.id },
+                                    onToggleStar = { viewModel.toggleSongStar(song) },
+                                    onSwipeToQueue = { viewModel.playerController.enqueueNext(song) },
+                                    showDivider = index < state.results.songs.lastIndex,
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                )
+                            }
                         }
                     }
 
-                    if (showSongs) {
-                        item(key = "sec_songs") {
-                            SectionHeaderRow(
-                                title = tr(R.string.search_section_songs, state.results.songs.size),
-                                icon = Icons.Rounded.MusicNote,
-                                modifier = Modifier.padding(horizontal = 18.dp),
-                            )
-                        }
-                        itemsIndexed(state.results.songs, key = { idx, s -> "so_${s.id}_$idx" }) { index, song ->
-                            SongListRow(
-                                song = song,
-                                coverUrl = viewModel.coverUrl(song.coverArtId, 200),
-                                isCurrent = playbackState.currentSong?.id == song.id,
-                                isPlaying = playbackState.isPlaying,
-                                onClick = {
-                                    viewModel.playerController.playSongs(
-                                        state.results.songs,
-                                        index,
-                                        source = PlaybackSource(
-                                            PlaybackSourceType.SEARCH,
-                                            state.query.trim(),
-                                        ),
-                                    )
-                                },
-                                onMoreClick = { activeSongMenuId = song.id },
-                                onToggleStar = { viewModel.toggleSongStar(song) },
-                                onSwipeToQueue = { viewModel.playerController.enqueueNext(song) },
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                            )
+                    SearchFilter.ALL -> {
+                        // Spotify-style unified vertical list: top Artists, top Albums, then Songs
+                        val topArtists = state.results.artists.take(3)
+                        val topAlbums = state.results.albums.take(4)
+
+                        LazyColumn(
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
+                            ),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(topArtists, key = { "all_ar_${it.id}" }) { artist ->
+                                SpotifySearchEntityRow(
+                                    title = artist.name,
+                                    subtitle = tr(R.string.search_type_artist),
+                                    coverArtId = artist.coverArtId,
+                                    coverUrl = viewModel.coverUrl(artist.coverArtId, 240),
+                                    isCircle = true,
+                                    fallback = ArtworkFallback.ARTIST,
+                                    isActive = false,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.recordRecentArtist(artist)
+                                        onOpenArtist(artist.id)
+                                    },
+                                )
+                            }
+
+                            items(topAlbums, key = { "all_al_${it.id}" }) { album ->
+                                val albumMeta = buildString {
+                                    append(tr(R.string.search_type_album))
+                                    if (album.artist.isNotBlank()) append(" · ${album.artist}")
+                                    album.year?.let { append(" · $it") }
+                                }
+                                SpotifySearchEntityRow(
+                                    title = album.title,
+                                    subtitle = albumMeta,
+                                    coverArtId = album.coverArtId,
+                                    coverUrl = viewModel.coverUrl(album.coverArtId, 240),
+                                    isCircle = false,
+                                    fallback = ArtworkFallback.ALBUM,
+                                    isActive = playbackState.currentSong?.albumId == album.id,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.recordRecentAlbum(album)
+                                        onOpenAlbum(album.id)
+                                    },
+                                )
+                            }
+
+                            itemsIndexed(state.results.songs, key = { idx, s -> "all_so_${s.id}_$idx" }) { index, song ->
+                                SongListRow(
+                                    song = song,
+                                    coverUrl = viewModel.coverUrl(song.coverArtId, 200),
+                                    isCurrent = playbackState.currentSong?.id == song.id,
+                                    isPlaying = playbackState.isPlaying,
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.recordRecentSong(song)
+                                        viewModel.playerController.playSongs(
+                                            state.results.songs,
+                                            index,
+                                            source = PlaybackSource(
+                                                PlaybackSourceType.SEARCH,
+                                                state.query.trim(),
+                                            ),
+                                        )
+                                    },
+                                    onMoreClick = { activeSongMenuId = song.id },
+                                    onToggleStar = { viewModel.toggleSongStar(song) },
+                                    onSwipeToQueue = { viewModel.playerController.enqueueNext(song) },
+                                    showDivider = index < state.results.songs.lastIndex,
+                                    modifier = Modifier.padding(horizontal = 10.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -574,6 +843,138 @@ fun SearchScreen(
             onSelectPlaylist = { pl -> viewModel.addSongToPlaylist(pl.id, song.id) },
             onCreatePlaylist = { name -> viewModel.createPlaylistWithSong(name, song.id) },
             coverUrlProvider = { viewModel.coverUrl(it, 200) },
+        )
+    }
+}
+
+@Composable
+private fun SpotifyRecentRow(
+    item: RecentSearchItem,
+    coverUrl: String?,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isArtist = item.type == RecentSearchType.ARTIST
+    val typeLabel = when (item.type) {
+        RecentSearchType.SONG -> tr(R.string.search_type_song)
+        RecentSearchType.ALBUM -> tr(R.string.search_type_album)
+        RecentSearchType.ARTIST -> tr(R.string.search_type_artist)
+    }
+    val subtitleText = if (item.subtitle.isNotBlank() && !isArtist) {
+        "$typeLabel · ${item.subtitle}"
+    } else {
+        typeLabel
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArtwork(
+            coverArtId = item.coverArtId,
+            coverArtUrl = coverUrl,
+            contentDescription = item.title,
+            shape = if (isArtist) CircleShape else RoundedCornerShape(8.dp),
+            sizePx = 240,
+            fallback = when (item.type) {
+                RecentSearchType.SONG -> ArtworkFallback.SONG
+                RecentSearchType.ALBUM -> ArtworkFallback.ALBUM
+                RecentSearchType.ARTIST -> ArtworkFallback.ARTIST
+            },
+            modifier = Modifier.size(52.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitleText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = tr(R.string.search_remove_recent),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                modifier = Modifier.size(19.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SpotifySearchEntityRow(
+    title: String,
+    subtitle: String,
+    coverArtId: String?,
+    coverUrl: String?,
+    isCircle: Boolean,
+    fallback: ArtworkFallback,
+    isActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CoverArtwork(
+            coverArtId = coverArtId,
+            coverArtUrl = coverUrl,
+            contentDescription = title,
+            shape = if (isCircle) CircleShape else RoundedCornerShape(8.dp),
+            sizePx = 240,
+            fallback = fallback,
+            modifier = Modifier.size(52.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(20.dp),
         )
     }
 }

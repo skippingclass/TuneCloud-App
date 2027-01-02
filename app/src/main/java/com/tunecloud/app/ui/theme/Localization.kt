@@ -80,6 +80,7 @@ fun AppFontStyle.localizedLabel(): String = when (this) {
 
 @Composable
 fun AlbumListType.localizedLabel(): String = when (this) {
+    AlbumListType.MOST_TRACKS -> tr(R.string.sort_by_tracks)
     AlbumListType.RECENT -> tr(R.string.sort_recent)
     AlbumListType.NEWEST -> tr(R.string.sort_newest)
     AlbumListType.FREQUENT -> tr(R.string.sort_frequent)

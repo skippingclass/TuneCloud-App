@@ -1,5 +1,6 @@
 package com.tunecloud.app.ui.screens.nowplaying
 
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -59,6 +60,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
@@ -102,6 +104,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -133,6 +136,7 @@ import com.tunecloud.app.ui.components.HeartBurstButton
 import com.tunecloud.app.ui.components.LiquidAmbientBackground
 import com.tunecloud.app.ui.components.MorphingPlayPauseButton
 import com.tunecloud.app.ui.components.PlayerSeekBar
+import com.tunecloud.app.ui.components.SongActionsBottomSheet
 import com.tunecloud.app.ui.components.TuneCloudSheetDragHandle
 import com.tunecloud.app.ui.components.TuneCloudSheetShape
 import com.tunecloud.app.ui.components.TuneCloudTextInputSheet
@@ -167,8 +171,10 @@ fun NowPlayingScreen(
     onCollapse: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenFavorites: () -> Unit = {},
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val motionCoverState by viewModel.motionCoverState.collectAsStateWithLifecycle()
@@ -182,9 +188,31 @@ fun NowPlayingScreen(
     }
     var activeSheet by remember { mutableStateOf(ActiveNowPlayingSheet.NONE) }
     var artistPickerChoices by remember { mutableStateOf<List<ArtistRef>?>(null) }
+    var showTrackMenu by remember { mutableStateOf(false) }
     var showAddToPlaylist by remember { mutableStateOf(false) }
     var showSaveQueueDialog by remember { mutableStateOf(false) }
     var dismissDragY by remember { mutableFloatStateOf(0f) }
+
+    val handleTapArtists: () -> Unit = {
+        val choices = resolveArtistChoices(
+            artistText = song.artist,
+            primaryArtistId = song.artistId,
+            knownRefs = song.artists,
+        )
+        when {
+            choices.size > 1 -> artistPickerChoices = choices
+            choices.size == 1 -> {
+                viewModel.resolveArtistAndOpen(choices.first()) { artistId ->
+                    onCollapse()
+                    onOpenArtist(artistId)
+                }
+            }
+            !song.artistId.isNullOrBlank() -> {
+                onCollapse()
+                onOpenArtist(song.artistId)
+            }
+        }
+    }
 
     val smoothDragY by animateFloatAsState(
         targetValue = dismissDragY,
@@ -368,10 +396,7 @@ fun NowPlayingScreen(
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             onCollapse = onCollapse,
-                            onAddToPlaylist = {
-                                viewModel.refreshPlaylists()
-                                showAddToPlaylist = true
-                            },
+                            onOpenTrackMenu = { showTrackMenu = true },
                             onSeekFraction = { frac ->
                                 viewModel.playerController.seekToFraction(frac)
                             },
@@ -392,26 +417,11 @@ fun NowPlayingScreen(
                                 onCollapse()
                                 onOpenArtist(id)
                             },
-                            onTapArtists = {
-                                val choices = resolveArtistChoices(
-                                    artistText = song.artist,
-                                    primaryArtistId = song.artistId,
-                                    knownRefs = song.artists,
-                                )
-                                when {
-                                    choices.size > 1 -> artistPickerChoices = choices
-                                    choices.size == 1 -> {
-                                        viewModel.resolveArtistAndOpen(choices.first()) { artistId ->
-                                            onCollapse()
-                                            onOpenArtist(artistId)
-                                        }
-                                    }
-                                    !song.artistId.isNullOrBlank() -> {
-                                        onCollapse()
-                                        onOpenArtist(song.artistId)
-                                    }
-                                }
+                            onOpenFavorites = {
+                                onCollapse()
+                                onOpenFavorites()
                             },
+                            onTapArtists = handleTapArtists,
                         )
                     }
 
@@ -493,6 +503,45 @@ fun NowPlayingScreen(
         )
     }
 
+    if (showTrackMenu) {
+        SongActionsBottomSheet(
+            song = song,
+            coverUrl = viewModel.coverUrl(song.coverArtId, 240),
+            onDismiss = { showTrackMenu = false },
+            onPlayNext = { viewModel.playerController.playNext(song) },
+            onAddToQueue = { viewModel.playerController.addToQueue(song) },
+            onToggleStar = { viewModel.playerController.toggleCurrentSongStar() },
+            onAddToPlaylist = {
+                viewModel.refreshPlaylists()
+                showAddToPlaylist = true
+            },
+            onOpenQueue = { activeSheet = ActiveNowPlayingSheet.QUEUE },
+            onOpenAlbum = song.albumId?.let { id ->
+                {
+                    onCollapse()
+                    onOpenAlbum(id)
+                }
+            },
+            onOpenArtist = if (song.artist.isNotBlank() || !song.artistId.isNullOrBlank()) {
+                handleTapArtists
+            } else {
+                null
+            },
+            onOpenSleepTimer = { activeSheet = ActiveNowPlayingSheet.SLEEP_TIMER },
+            onShare = {
+                val shareText = buildString {
+                    if (song.artist.isNotBlank()) append("${song.artist} — ")
+                    append(song.title)
+                }
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, shareText)
+                }
+                context.startActivity(Intent.createChooser(intent, null))
+            },
+        )
+    }
+
     if (showAddToPlaylist) {
         AddToPlaylistDialog(
             playlists = playlists,
@@ -534,7 +583,7 @@ private fun EditorialArtworkPlayer(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onCollapse: () -> Unit,
-    onAddToPlaylist: () -> Unit,
+    onOpenTrackMenu: () -> Unit,
     onSeekFraction: (Float) -> Unit,
     onToggleStar: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -547,6 +596,7 @@ private fun EditorialArtworkPlayer(
     onOpenSleepTimer: () -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtistById: (String) -> Unit,
+    onOpenFavorites: () -> Unit,
     onTapArtists: () -> Unit,
 ) {
     val scrollState = rememberScrollState()
@@ -589,13 +639,13 @@ private fun EditorialArtworkPlayer(
                     val source = playback.playbackSource
                     val playingFromQueue = playback.isCurrentFromQueue || source?.type == PlaybackSourceType.QUEUE
                     val headerSubtitle = when {
-                        playingFromQueue -> tr(R.string.source_queue)
+                        playingFromQueue -> ""
                         source != null -> source.type.localizedHeaderLabel()
                         song.album.isNotBlank() -> PlaybackSourceType.ALBUM.localizedHeaderLabel()
                         else -> ""
                     }
                     val headerTitle = when {
-                        playingFromQueue -> tr(R.string.source_queue_title)
+                        playingFromQueue -> tr(R.string.source_playing_from_queue)
                         source?.type == PlaybackSourceType.SEARCH -> {
                             source.title.takeIf { it.isNotBlank() }?.let { "\"$it\"" } ?: tr(R.string.search_title)
                         }
@@ -608,7 +658,8 @@ private fun EditorialArtworkPlayer(
                         }
                     }
                     val canOpenHeader = when {
-                        playingFromQueue -> false
+                        playingFromQueue -> true
+                        source?.type == PlaybackSourceType.FAVORITES -> true
                         source?.type == PlaybackSourceType.ALBUM -> !source.targetId.isNullOrBlank() || !song.albumId.isNullOrBlank()
                         source?.type == PlaybackSourceType.ARTIST -> !source.targetId.isNullOrBlank()
                         source == null -> !song.albumId.isNullOrBlank()
@@ -616,13 +667,15 @@ private fun EditorialArtworkPlayer(
                     }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .clickable(enabled = canOpenHeader) {
                                 when {
-                                    playingFromQueue -> Unit
+                                    playingFromQueue -> onOpenQueue()
+                                    source?.type == PlaybackSourceType.FAVORITES -> onOpenFavorites()
                                     source?.type == PlaybackSourceType.ARTIST -> {
                                         source.targetId?.let(onOpenArtistById)
                                     }
@@ -636,36 +689,49 @@ private fun EditorialArtworkPlayer(
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                     ) {
-                        if (headerSubtitle.isNotBlank()) {
-                            Text(
-                                text = headerSubtitle,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 11.sp,
-                                    letterSpacing = 0.2.sp,
-                                ),
-                                color = dynamicColors.onSurfaceVariant.copy(alpha = 0.78f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (headerTitle.isNotBlank()) {
+                        if (playingFromQueue) {
                             Text(
                                 text = headerTitle,
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontSize = 13.5.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                 ),
-                                color = dynamicColors.onSurface,
+                                color = dynamicColors.onSurface.copy(alpha = 0.92f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        } else {
+                            if (headerSubtitle.isNotBlank()) {
+                                Text(
+                                    text = headerSubtitle,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 11.sp,
+                                        letterSpacing = 0.2.sp,
+                                    ),
+                                    color = dynamicColors.onSurfaceVariant.copy(alpha = 0.78f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (headerTitle.isNotBlank()) {
+                                Text(
+                                    text = headerTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                    color = dynamicColors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
 
-                    IconButton(onClick = onAddToPlaylist) {
+                    IconButton(onClick = onOpenTrackMenu) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            contentDescription = tr(R.string.now_playing_add_to_playlist),
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = tr(R.string.common_more),
                             tint = dynamicColors.onSurface,
                         )
                     }

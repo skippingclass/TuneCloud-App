@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.CloudOff
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -125,8 +127,11 @@ fun SongActionsBottomSheet(
     onAddToQueue: () -> Unit,
     onToggleStar: () -> Unit,
     onAddToPlaylist: (() -> Unit)? = null,
+    onOpenQueue: (() -> Unit)? = null,
     onOpenAlbum: (() -> Unit)? = null,
     onOpenArtist: (() -> Unit)? = null,
+    onOpenSleepTimer: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val hairline = LocalHairlineBorder.current
@@ -232,14 +237,14 @@ fun SongActionsBottomSheet(
 
             // Grouped TuneCloud Obsidian Action List
             val actions = buildList<@Composable () -> Unit> {
-                if (onAddToPlaylist != null) {
+                if (onShare != null) {
                     add {
                         SheetGroupedRow(
-                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            label = tr(R.string.action_add_to_playlist),
+                            icon = Icons.Rounded.Share,
+                            label = tr(R.string.action_share),
                             onClick = {
                                 onDismiss()
-                                onAddToPlaylist()
+                                onShare()
                             },
                         )
                     }
@@ -255,6 +260,31 @@ fun SongActionsBottomSheet(
                         },
                     )
                 }
+                if (onAddToPlaylist != null) {
+                    add {
+                        SheetGroupedRow(
+                            icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                            label = tr(R.string.action_add_to_playlist),
+                            onClick = {
+                                onDismiss()
+                                onAddToPlaylist()
+                            },
+                        )
+                    }
+                }
+                if (onOpenQueue != null) {
+                    add {
+                        SheetGroupedRow(
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            label = tr(R.string.action_go_to_queue),
+                            showChevron = true,
+                            onClick = {
+                                onDismiss()
+                                onOpenQueue()
+                            },
+                        )
+                    }
+                }
                 if (onOpenAlbum != null && !song.albumId.isNullOrBlank()) {
                     add {
                         SheetGroupedRow(
@@ -269,7 +299,7 @@ fun SongActionsBottomSheet(
                         )
                     }
                 }
-                if (onOpenArtist != null && !song.artistId.isNullOrBlank()) {
+                if (onOpenArtist != null && (song.artist.isNotBlank() || !song.artistId.isNullOrBlank())) {
                     add {
                         SheetGroupedRow(
                             icon = Icons.Rounded.Person,
@@ -279,6 +309,19 @@ fun SongActionsBottomSheet(
                             onClick = {
                                 onDismiss()
                                 onOpenArtist()
+                            },
+                        )
+                    }
+                }
+                if (onOpenSleepTimer != null) {
+                    add {
+                        SheetGroupedRow(
+                            icon = Icons.Rounded.Bedtime,
+                            label = tr(R.string.now_playing_sleep_timer),
+                            showChevron = true,
+                            onClick = {
+                                onDismiss()
+                                onOpenSleepTimer()
                             },
                         )
                     }

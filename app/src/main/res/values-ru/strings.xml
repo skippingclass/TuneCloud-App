@@ -77,14 +77,25 @@
 
     <!-- Search -->
     <string name="search_title">Поиск</string>
-    <string name="search_placeholder">Треки, альбомы, артисты…</string>
+    <string name="search_placeholder">Что хочешь послушать?</string>
     <string name="search_filter_all">Все</string>
-    <string name="search_recent">Недавние запросы</string>
-    <string name="search_prompt">Введи запрос для поиска по серверу</string>
+    <string name="search_recent">Недавние</string>
+    <string name="search_clear_recent">Очистить историю поиска</string>
+    <string name="search_prompt">Ищи треки, альбомы и артистов</string>
     <string name="search_empty">Ничего не найдено по запросу «%1$s»</string>
     <string name="search_section_albums">Альбомы · %1$d</string>
     <string name="search_section_artists">Артисты · %1$d</string>
     <string name="search_section_songs">Треки · %1$d</string>
+    <string name="search_type_song">Трек</string>
+    <string name="search_type_album">Альбом</string>
+    <string name="search_type_artist">Артист</string>
+    <string name="search_remove_recent">Убрать из недавних</string>
+
+    <!-- Favorites -->
+    <string name="favorites_title">Любимые треки</string>
+    <string name="favorites_search_placeholder">Найти в любимых…</string>
+    <string name="favorites_empty_title">Любимых треков пока нет</string>
+    <string name="favorites_empty_subtitle">Нажми на сердечко у любого трека, чтобы сохранить его сюда</string>
 
     <!-- Album / Artist / Playlist Details -->
     <string name="album_load_error">Не удалось загрузить альбом</string>
@@ -115,7 +126,8 @@
     <string name="source_search">Из поиска</string>
     <string name="source_mix">Из микса</string>
     <string name="source_queue">Воспроизведение</string>
-    <string name="source_queue_title">Из очереди</string>
+    <string name="source_queue_title">Очередь</string>
+    <string name="source_playing_from_queue">Играет из очереди</string>
     <string name="now_playing_add_to_playlist">В плейлист</string>
     <string name="now_playing_lyrics">Текст песни</string>
     <string name="now_playing_sleep_timer">Таймер сна</string>
@@ -148,6 +160,8 @@
     <string name="action_add_to_playlist">Добавить в плейлист</string>
     <string name="action_go_to_album">Перейти к альбому</string>
     <string name="action_go_to_artist">Перейти к артисту</string>
+    <string name="action_go_to_queue">Открыть очередь</string>
+    <string name="action_share">Поделиться</string>
     <string name="playlist_create_and_add">Создать «%1$s» и добавить</string>
     <string name="feedback_added_to_playlist">Добавлено в плейлист</string>
     <string name="feedback_playlist_created">Плейлист «%1$s» создан</string>
@@ -213,6 +227,7 @@
     <string name="seekbar_waveform">Вейвформ (Namida)</string>
     <string name="seekbar_slim">Минимализм (Spotify / TuneCloud)</string>
     <string name="font_google_sans">Google Sans (Кириллица)</string>
+    <string name="sort_by_tracks">По трекам</string>
     <string name="sort_recent">Недавние</string>
     <string name="sort_newest">Новые</string>
     <string name="sort_frequent">Частые</string>

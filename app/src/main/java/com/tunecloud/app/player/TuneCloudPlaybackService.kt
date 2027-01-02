@@ -335,6 +335,13 @@ class TuneCloudPlaybackService : MediaSessionService() {
         private var offsetItemIndex: Int = -1
         private var offsetSongId: String? = null
         private var pendingOffsetMs: Long? = null
+        private var lastTransitionMediaId: String? = null
+
+        private fun clearRepeatOneIfActive() {
+            if (delegate.repeatMode == Player.REPEAT_MODE_ONE) {
+                delegate.repeatMode = Player.REPEAT_MODE_OFF
+            }
+        }
 
         private fun currentKnownDurationMs(): Long {
             val raw = super.getDuration()
@@ -511,9 +518,44 @@ class TuneCloudPlaybackService : MediaSessionService() {
             performServerTimeOffsetSeek(clamped)
         }
 
+        override fun setMediaItem(mediaItem: MediaItem) {
+            clearRepeatOneIfActive()
+            super.setMediaItem(mediaItem)
+        }
+
+        override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
+            clearRepeatOneIfActive()
+            super.setMediaItem(mediaItem, startPositionMs)
+        }
+
+        override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) {
+            clearRepeatOneIfActive()
+            super.setMediaItem(mediaItem, resetPosition)
+        }
+
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>) {
+            clearRepeatOneIfActive()
+            super.setMediaItems(mediaItems)
+        }
+
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, resetPosition: Boolean) {
+            clearRepeatOneIfActive()
+            super.setMediaItems(mediaItems, resetPosition)
+        }
+
+        override fun setMediaItems(
+            mediaItems: MutableList<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ) {
+            clearRepeatOneIfActive()
+            super.setMediaItems(mediaItems, startIndex, startPositionMs)
+        }
+
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
             val isSameItem = mediaItemIndex == currentMediaItemIndex
             if (!isSameItem) {
+                clearRepeatOneIfActive()
                 clearPendingServerSeek()
                 super.seekTo(mediaItemIndex, positionMs)
                 return
@@ -529,6 +571,7 @@ class TuneCloudPlaybackService : MediaSessionService() {
             if (getCurrentPosition() > 3_000L || !super.hasPreviousMediaItem()) {
                 seekTo(0L)
             } else {
+                clearRepeatOneIfActive()
                 clearPendingServerSeek()
                 super.seekToPreviousMediaItem()
             }
@@ -536,6 +579,7 @@ class TuneCloudPlaybackService : MediaSessionService() {
 
         override fun seekToPreviousMediaItem() {
             if (super.hasPreviousMediaItem()) {
+                clearRepeatOneIfActive()
                 clearPendingServerSeek()
                 super.seekToPreviousMediaItem()
             } else {
@@ -545,6 +589,7 @@ class TuneCloudPlaybackService : MediaSessionService() {
 
         override fun seekToNext() {
             if (super.hasNextMediaItem()) {
+                clearRepeatOneIfActive()
                 clearPendingServerSeek()
                 super.seekToNextMediaItem()
             } else {
@@ -554,6 +599,7 @@ class TuneCloudPlaybackService : MediaSessionService() {
 
         override fun seekToNextMediaItem() {
             if (super.hasNextMediaItem()) {
+                clearRepeatOneIfActive()
                 clearPendingServerSeek()
                 super.seekToNextMediaItem()
             }
@@ -562,6 +608,10 @@ class TuneCloudPlaybackService : MediaSessionService() {
         fun onMediaItemTransitioned(mediaItem: MediaItem?, reason: Int) {
             val songId = mediaItem?.mediaId ?: return
             val isRepeat = reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+            if (!isRepeat && lastTransitionMediaId != null && lastTransitionMediaId != songId) {
+                clearRepeatOneIfActive()
+            }
+            lastTransitionMediaId = songId
             val itemOffset = SongMediaMapper.timeOffsetMs(mediaItem)
             if (isRepeat && itemOffset > 0L) {
                 performServerTimeOffsetSeek(0L)

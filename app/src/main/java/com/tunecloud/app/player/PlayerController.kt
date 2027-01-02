@@ -301,8 +301,10 @@ class PlayerController @Inject constructor(
                     positionMs = 0L,
                     durationMs = songs.getOrNull(safeIndex)?.durationMs ?: 0L,
                     shuffleEnabled = shuffle,
+                    repeatMode = if (it.repeatMode == RepeatMode.ONE) RepeatMode.OFF else it.repeatMode,
                 )
             }
+            clearRepeatOneIfActive(mc)
             mc.shuffleModeEnabled = shuffle
             mc.setMediaItems(items, safeIndex, 0L)
             mc.prepare()
@@ -425,12 +427,23 @@ class PlayerController @Inject constructor(
         scheduleQueueSync()
     }
 
+    private fun clearRepeatOneIfActive(mc: MediaController) {
+        if (mc.repeatMode == Player.REPEAT_MODE_ONE) {
+            mc.repeatMode = Player.REPEAT_MODE_OFF
+        }
+    }
+
     private fun dispatchOptimisticIndexSkip(mc: MediaController, targetIdx: Int, targetSong: Song, autoPlay: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
         val rapid = (now - lastSkipAtMs) <= 240L
+        val leavingCurrentTrack = targetIdx != _state.value.currentIndex
         lastSkipAtMs = now
         pendingTargetIndex = targetIdx
         pendingTargetExpiresAtMs = now + 2_200L
+
+        if (leavingCurrentTrack) {
+            clearRepeatOneIfActive(mc)
+        }
 
         _state.update {
             it.copy(
@@ -438,6 +451,7 @@ class PlayerController @Inject constructor(
                 currentSong = targetSong,
                 positionMs = 0L,
                 durationMs = targetSong.durationMs,
+                repeatMode = if (leavingCurrentTrack && it.repeatMode == RepeatMode.ONE) RepeatMode.OFF else it.repeatMode,
             )
         }
 
@@ -480,6 +494,9 @@ class PlayerController @Inject constructor(
         if (targetSong != null) {
             dispatchOptimisticIndexSkip(mc, index, targetSong, autoPlay = true)
         } else {
+            if (index != mc.currentMediaItemIndex) {
+                clearRepeatOneIfActive(mc)
+            }
             val needsPrepare = mc.playbackState == Player.STATE_IDLE || mc.playerError != null
             mc.seekTo(index, 0L)
             if (needsPrepare) mc.prepare()
@@ -540,6 +557,7 @@ class PlayerController @Inject constructor(
         }
 
         if (!mc.hasNextMediaItem()) return
+        clearRepeatOneIfActive(mc)
         val nextIdx = mc.nextMediaItemIndex
         if (nextIdx in currentQueue.indices) {
             pendingSeekJob?.cancel()
@@ -553,6 +571,7 @@ class PlayerController @Inject constructor(
                     currentSong = nextSong,
                     positionMs = 0L,
                     durationMs = nextSong.durationMs,
+                    repeatMode = if (it.repeatMode == RepeatMode.ONE) RepeatMode.OFF else it.repeatMode,
                 )
             }
         }
@@ -592,6 +611,7 @@ class PlayerController @Inject constructor(
             return
         }
 
+        clearRepeatOneIfActive(mc)
         val prevIdx = mc.previousMediaItemIndex
         if (prevIdx in currentQueue.indices) {
             pendingSeekJob?.cancel()
@@ -605,6 +625,7 @@ class PlayerController @Inject constructor(
                     currentSong = prevSong,
                     positionMs = 0L,
                     durationMs = prevSong.durationMs,
+                    repeatMode = if (it.repeatMode == RepeatMode.ONE) RepeatMode.OFF else it.repeatMode,
                 )
             }
         }

@@ -12,6 +12,7 @@ import com.tunecloud.app.domain.model.MotionCoverInfo
 import com.tunecloud.app.domain.model.NavBarStyle
 import com.tunecloud.app.domain.model.NowPlayingStyle
 import com.tunecloud.app.domain.model.Playlist
+import com.tunecloud.app.domain.model.RecentSearchItem
 import com.tunecloud.app.domain.model.RemotePlayQueue
 import com.tunecloud.app.domain.model.ScanStatus
 import com.tunecloud.app.domain.model.SearchResults
@@ -74,8 +75,9 @@ interface LibraryRepository {
     suspend fun startScan(): Result<ScanStatus>
     suspend fun getScanStatus(): Result<ScanStatus>
 
-    fun observeSearchHistory(): Flow<List<String>>
-    suspend fun recordSearchQuery(query: String)
+    fun observeSearchHistory(): Flow<List<RecentSearchItem>>
+    suspend fun recordRecentSearch(item: RecentSearchItem)
+    suspend fun removeRecentSearch(key: String)
     suspend fun clearSearchHistory()
 }
 
