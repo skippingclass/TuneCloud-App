@@ -51,7 +51,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -71,6 +70,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,13 +131,14 @@ fun SongActionsBottomSheet(
     onOpenAlbum: (() -> Unit)? = null,
     onOpenArtist: (() -> Unit)? = null,
     onOpenSleepTimer: (() -> Unit)? = null,
-    onShare: (() -> Unit)? = null,
     onRemoveFromPlaylist: (() -> Unit)? = null,
 ) {
     val hairline = LocalHairlineBorder.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         shape = TuneCloudSheetShape,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         dragHandle = { TuneCloudSheetDragHandle() },
@@ -237,18 +238,6 @@ fun SongActionsBottomSheet(
 
             // Grouped TuneCloud Obsidian Action List
             val actions = buildList<@Composable () -> Unit> {
-                if (onShare != null) {
-                    add {
-                        SheetGroupedRow(
-                            icon = Icons.Rounded.Share,
-                            label = tr(R.string.action_share),
-                            onClick = {
-                                onDismiss()
-                                onShare()
-                            },
-                        )
-                    }
-                }
                 add {
                     SheetGroupedRow(
                         icon = if (song.starred) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,

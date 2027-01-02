@@ -54,6 +54,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -276,6 +277,74 @@ fun AlbumCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ArtistCard(
+    artist: Artist,
+    coverUrl: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val hairline = LocalHairlineBorder.current
+    Column(
+        modifier = modifier
+            .expressiveClickable(pressedScale = 0.955f, onClick = onClick)
+            .padding(2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Surface(
+            shape = CircleShape,
+            border = BorderStroke(0.8.dp, hairline),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+        ) {
+            CoverArtwork(
+                coverArtId = artist.coverArtId,
+                coverArtUrl = coverUrl,
+                contentDescription = artist.name,
+                shape = CircleShape,
+                sizePx = if (compact) 320 else 440,
+                fallback = ArtworkFallback.ARTIST,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f),
+            )
+        }
+        Spacer(Modifier.height(if (compact) 7.dp else 9.dp))
+        Text(
+            text = artist.name,
+            style = if (compact) {
+                MaterialTheme.typography.labelLarge
+            } else {
+                MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+            },
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val meta = when {
+            artist.trackCount > 0 && artist.albumCount > 0 ->
+                "${tr(R.string.common_tracks_count, artist.trackCount)} · ${tr(R.string.common_albums_short, artist.albumCount)}"
+            artist.trackCount > 0 -> tr(R.string.common_tracks_count, artist.trackCount)
+            artist.albumCount > 0 -> tr(R.string.common_albums_short, artist.albumCount)
+            else -> ""
+        }
+        if (meta.isNotEmpty()) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = meta,
+                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

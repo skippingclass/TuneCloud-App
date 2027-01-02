@@ -1,6 +1,5 @@
 package com.tunecloud.app.ui.screens.nowplaying
 
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -104,7 +103,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -174,7 +172,6 @@ fun NowPlayingScreen(
     onOpenFavorites: () -> Unit = {},
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
-    val context = LocalContext.current
     val playback by viewModel.playerController.state.collectAsStateWithLifecycle()
     val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
     val motionCoverState by viewModel.motionCoverState.collectAsStateWithLifecycle()
@@ -528,17 +525,6 @@ fun NowPlayingScreen(
                 null
             },
             onOpenSleepTimer = { activeSheet = ActiveNowPlayingSheet.SLEEP_TIMER },
-            onShare = {
-                val shareText = buildString {
-                    if (song.artist.isNotBlank()) append("${song.artist} — ")
-                    append(song.title)
-                }
-                val intent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, shareText)
-                }
-                context.startActivity(Intent.createChooser(intent, null))
-            },
         )
     }
 

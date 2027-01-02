@@ -75,6 +75,7 @@ import com.tunecloud.app.domain.model.AlbumListType
 import com.tunecloud.app.ui.theme.localizedLabel
 import com.tunecloud.app.ui.theme.tr
 import com.tunecloud.app.domain.model.Artist
+import com.tunecloud.app.domain.model.ArtistSortType
 import com.tunecloud.app.domain.model.GridDensity
 import com.tunecloud.app.domain.model.Playlist
 import com.tunecloud.app.domain.model.Song
@@ -87,7 +88,7 @@ import com.tunecloud.app.player.PlaybackSourceType
 import com.tunecloud.app.player.PlayerController
 import com.tunecloud.app.ui.components.AddToPlaylistDialog
 import com.tunecloud.app.ui.components.AlbumCard
-import com.tunecloud.app.ui.components.ArtistRow
+import com.tunecloud.app.ui.components.ArtistCard
 import com.tunecloud.app.ui.components.ConnectionErrorState
 import com.tunecloud.app.ui.components.CoverArtwork
 import com.tunecloud.app.ui.components.ExpressiveLoader
@@ -124,6 +125,7 @@ data class LibraryUiState(
     val selectedTab: LibraryTab = LibraryTab.ALBUMS,
     val filterText: String = "",
     val albumSort: AlbumListType = AlbumListType.MOST_TRACKS,
+    val artistSort: ArtistSortType = ArtistSortType.MOST_TRACKS,
     val gridDensity: GridDensity = GridDensity.STANDARD,
     val albums: List<Album> = emptyList(),
     val artists: List<Artist> = emptyList(),
@@ -198,6 +200,10 @@ class LibraryViewModel @Inject constructor(
     fun selectAlbumSort(sort: AlbumListType) {
         _uiState.update { it.copy(albumSort = sort) }
         loadAlbums(sort)
+    }
+
+    fun selectArtistSort(sort: ArtistSortType) {
+        _uiState.update { it.copy(artistSort = sort) }
     }
 
     fun toggleGridDensity() {
@@ -417,6 +423,7 @@ fun LibraryScreen(
     var playlistToDelete by remember { mutableStateOf<Playlist?>(null) }
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    var artistSortMenuExpanded by remember { mutableStateOf(false) }
 
     val q = state.filterText.trim()
     val filteredAlbums = remember(state.albums, q) {
@@ -425,9 +432,25 @@ fun LibraryScreen(
             it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
         }
     }
-    val filteredArtists = remember(state.artists, q) {
-        if (q.isEmpty()) state.artists
-        else state.artists.filter { it.name.contains(q, ignoreCase = true) }
+    val filteredArtists = remember(state.artists, q, state.artistSort) {
+        val base = if (q.isEmpty()) {
+            state.artists
+        } else {
+            state.artists.filter { it.name.contains(q, ignoreCase = true) }
+        }
+        when (state.artistSort) {
+            ArtistSortType.MOST_TRACKS -> base.sortedWith(
+                compareByDescending<Artist> { it.trackCount }
+                    .thenByDescending { it.albumCount }
+                    .thenBy { it.name.lowercase() }
+            )
+            ArtistSortType.MOST_ALBUMS -> base.sortedWith(
+                compareByDescending<Artist> { it.albumCount }
+                    .thenByDescending { it.trackCount }
+                    .thenBy { it.name.lowercase() }
+            )
+            ArtistSortType.ALPHABETICAL -> base.sortedBy { it.name.lowercase() }
+        }
     }
     val filteredSongs = remember(state.songs, q) {
         if (q.isEmpty()) state.songs
@@ -457,9 +480,12 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (state.selectedTab == LibraryTab.ALBUMS) {
+                    if (state.selectedTab == LibraryTab.ALBUMS || state.selectedTab == LibraryTab.ARTISTS) {
+                        val isArtists = state.selectedTab == LibraryTab.ARTISTS
                         Surface(
-                            onClick = { sortMenuExpanded = true },
+                            onClick = {
+                                if (isArtists) artistSortMenuExpanded = true else sortMenuExpanded = true
+                            },
                             shape = RoundedCornerShape(50),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(0.8.dp, hairline),
@@ -476,7 +502,7 @@ fun LibraryScreen(
                                     modifier = Modifier.size(16.dp),
                                 )
                                 Text(
-                                    text = state.albumSort.localizedLabel(),
+                                    text = if (isArtists) state.artistSort.localizedLabel() else state.albumSort.localizedLabel(),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -716,18 +742,24 @@ fun LibraryScreen(
                         }
 
                         LibraryTab.ARTISTS -> {
-                            LazyColumn(
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(state.gridDensity.columns),
                                 contentPadding = PaddingValues(
-                                    top = 2.dp,
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 4.dp,
                                     bottom = bottomContentPadding.calculateBottomPadding() + 24.dp,
                                 ),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 items(filteredArtists, key = { it.id }) { artist ->
-                                    ArtistRow(
+                                    ArtistCard(
                                         artist = artist,
-                                        coverUrl = viewModel.coverUrl(artist.coverArtId, 240),
+                                        coverUrl = viewModel.coverUrl(artist.coverArtId, 420),
                                         onClick = { onOpenArtist(artist.id) },
+                                        compact = state.gridDensity == GridDensity.COMPACT,
                                         modifier = Modifier.animateItem(),
                                     )
                                 }
@@ -940,6 +972,21 @@ fun LibraryScreen(
             selected = state.albumSort,
             onSelect = { viewModel.selectAlbumSort(it) },
             onDismiss = { sortMenuExpanded = false },
+        )
+    }
+
+    if (artistSortMenuExpanded) {
+        val artistSortOptions = listOf(
+            ArtistSortType.MOST_TRACKS,
+            ArtistSortType.MOST_ALBUMS,
+            ArtistSortType.ALPHABETICAL,
+        ).map { it to it.localizedLabel() }
+        TuneCloudChoiceSheet(
+            title = tr(R.string.sort_artists_sheet_title),
+            options = artistSortOptions,
+            selected = state.artistSort,
+            onSelect = { viewModel.selectArtistSort(it) },
+            onDismiss = { artistSortMenuExpanded = false },
         )
     }
 

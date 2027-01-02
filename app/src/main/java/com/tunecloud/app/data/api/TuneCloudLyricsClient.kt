@@ -441,6 +441,7 @@ class TuneCloudLyricsClient @Inject constructor(
                             id = a.id.toString(),
                             name = a.name.trim(),
                             albumCount = a.albumCount,
+                            trackCount = a.trackCount,
                             coverArtId = "ar-${a.id}",
                         )
                     }

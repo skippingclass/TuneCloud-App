@@ -56,6 +56,12 @@ enum class AlbumListType(val apiValue: String, val label: String) {
     STARRED("starred", "Избранные"),
 }
 
+enum class ArtistSortType {
+    MOST_TRACKS,
+    MOST_ALBUMS,
+    ALPHABETICAL,
+}
+
 enum class GridDensity(val columns: Int, val label: String) {
     STANDARD(2, "2 колонки"),
     COMPACT(3, "3 колонки"),

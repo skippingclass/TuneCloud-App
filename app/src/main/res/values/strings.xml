@@ -175,6 +175,7 @@
     <string name="playlist_delete_confirm_body">“%1$s” will be permanently removed from your server.</string>
     <string name="common_delete">Delete</string>
     <string name="sort_sheet_title">Sort albums</string>
+    <string name="sort_artists_sheet_title">Sort artists</string>
     <string name="queue_now_playing_label">Now playing</string>
     <string name="queue_up_next_label">Up next</string>
     <string name="queue_playing_from">Playing %1$s</string>
@@ -228,6 +229,7 @@
     <string name="seekbar_slim">Minimal (Spotify / TuneCloud)</string>
     <string name="font_google_sans">Google Sans</string>
     <string name="sort_by_tracks">By tracks</string>
+    <string name="sort_by_albums">By albums</string>
     <string name="sort_recent">Recent</string>
     <string name="sort_newest">Newest</string>
     <string name="sort_frequent">Most played</string>

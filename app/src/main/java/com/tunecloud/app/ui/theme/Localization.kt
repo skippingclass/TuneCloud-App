@@ -10,6 +10,7 @@ import com.tunecloud.app.R
 import com.tunecloud.app.domain.model.AlbumListType
 import com.tunecloud.app.domain.model.AppFontStyle
 import com.tunecloud.app.domain.model.AppLanguage
+import com.tunecloud.app.domain.model.ArtistSortType
 import com.tunecloud.app.domain.model.SeekBarStyle
 import com.tunecloud.app.domain.model.StreamQuality
 import com.tunecloud.app.domain.model.ThemeMode
@@ -88,6 +89,13 @@ fun AlbumListType.localizedLabel(): String = when (this) {
     AlbumListType.ALPHABETICAL_BY_NAME -> tr(R.string.sort_by_name)
     AlbumListType.ALPHABETICAL_BY_ARTIST -> tr(R.string.sort_by_artist)
     AlbumListType.STARRED -> tr(R.string.sort_starred)
+}
+
+@Composable
+fun ArtistSortType.localizedLabel(): String = when (this) {
+    ArtistSortType.MOST_TRACKS -> tr(R.string.sort_by_tracks)
+    ArtistSortType.MOST_ALBUMS -> tr(R.string.sort_by_albums)
+    ArtistSortType.ALPHABETICAL -> tr(R.string.sort_by_name)
 }
 
 @Composable

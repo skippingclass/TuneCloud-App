@@ -512,17 +512,10 @@ internal fun SpotifyLyricsPreviewCard(
         highFrequency = hasAnySyllables,
     )
 
-    val sourceBadge = remember(lyricsState.lyrics) {
-        when (val lyr = lyricsState.lyrics) {
-            is Lyrics.Synced -> formatCompactSourceBadge(lyr.attribution, lyr.source)
-            is Lyrics.Plain -> formatCompactSourceBadge(lyr.attribution, lyr.source)
-            Lyrics.Empty -> null
-        }
-    }
-
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .height(254.dp)
             .expressiveClickable(pressedScale = 0.985f, onClick = onExpand),
         shape = RoundedCornerShape(24.dp),
         color = palette.previewCardEnd,
@@ -530,7 +523,7 @@ internal fun SpotifyLyricsPreviewCard(
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .fillMaxSize()
                 .background(
                     Brush.linearGradient(
                         colors = listOf(palette.previewCardStart, palette.previewCardEnd),
@@ -541,37 +534,19 @@ internal fun SpotifyLyricsPreviewCard(
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = tr(R.string.lyrics_title),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
-                        )
-                        if (sourceBadge != null) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Color.White.copy(alpha = 0.14f),
-                            ) {
-                                Text(
-                                    text = sourceBadge,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White.copy(alpha = 0.86f),
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        text = tr(R.string.lyrics_title),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                    )
 
                     Surface(
                         shape = CircleShape,
@@ -589,81 +564,104 @@ internal fun SpotifyLyricsPreviewCard(
                     }
                 }
 
-                when {
-                    lyricsState.isLoading -> {
-                        Text(
-                            text = tr(R.string.lyrics_loading),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White.copy(alpha = 0.72f),
-                        )
-                    }
-
-                    lyricsState.lyrics is Lyrics.Synced -> {
-                        val lines = lyricsState.lyrics.lines
-                        val activeIdx by remember(lines) {
-                            derivedStateOf {
-                                lines.indexOfLast { it.startMs <= smoothPosState.value + 140L }.coerceAtLeast(0)
-                            }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.Black,
+                                    0.82f to Color.Black,
+                                    1.0f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        },
+                ) {
+                    when {
+                        lyricsState.isLoading -> {
+                            Text(
+                                text = tr(R.string.lyrics_loading),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White.copy(alpha = 0.72f),
+                            )
                         }
-                        AnimatedContent(
-                            targetState = activeIdx,
-                            transitionSpec = {
-                                (slideInVertically(
-                                    animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioLowBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                    initialOffsetY = { it / 3 },
-                                ) + fadeIn(tween(200))) togetherWith
-                                    (slideOutVertically(
-                                        animationSpec = tween(160),
-                                        targetOffsetY = { -it / 3 },
-                                    ) + fadeOut(tween(150)))
-                            },
-                            label = "previewLyricsRoll",
-                        ) { idx ->
-                            val startIdx = idx.coerceIn(0, lines.lastIndex)
-                            val previewLines = lines.subList(startIdx, (startIdx + 3).coerceAtMost(lines.size))
-                            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                                previewLines.forEachIndexed { offset, line ->
-                                    val isCurrent = offset == 0
-                                    if (line.text.isBlank()) {
-                                        if (isCurrent) {
-                                            InterludeWaitingDots(color = Color.White)
+
+                        lyricsState.lyrics is Lyrics.Synced -> {
+                            val lines = lyricsState.lyrics.lines
+                            val activeIdx by remember(lines) {
+                                derivedStateOf {
+                                    lines.indexOfLast { it.startMs <= smoothPosState.value + 140L }
+                                }
+                            }
+                            val windowStart = remember(activeIdx, lines.size) {
+                                val maxStart = (lines.size - 3).coerceAtLeast(0)
+                                (if (activeIdx < 0) 0 else activeIdx).coerceIn(0, maxStart)
+                            }
+                            AnimatedContent(
+                                targetState = windowStart,
+                                transitionSpec = {
+                                    (slideInVertically(
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioLowBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                        initialOffsetY = { it / 3 },
+                                    ) + fadeIn(tween(200))) togetherWith
+                                        (slideOutVertically(
+                                            animationSpec = tween(160),
+                                            targetOffsetY = { -it / 3 },
+                                        ) + fadeOut(tween(150)))
+                                },
+                                label = "previewLyricsRoll",
+                            ) { startIdx ->
+                                val previewLines = lines.subList(startIdx, (startIdx + 3).coerceAtMost(lines.size))
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    previewLines.forEachIndexed { offset, line ->
+                                        val absoluteIdx = startIdx + offset
+                                        val isCurrent = activeIdx >= 0 && absoluteIdx == activeIdx
+                                        val isPast = activeIdx >= 0 && absoluteIdx < activeIdx
+                                        if (line.text.isBlank()) {
+                                            if (isCurrent) {
+                                                InterludeWaitingDots(color = Color.White)
+                                            }
+                                        } else {
+                                            KaraokeLyricLine(
+                                                line = line,
+                                                isActive = isCurrent,
+                                                isPast = isPast,
+                                                smoothPositionProvider = { smoothPosState.value },
+                                                fontSize = 20.sp,
+                                                lineHeight = 25.sp,
+                                                accentGlow = palette.accentGlow,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
                                         }
-                                    } else {
-                                        KaraokeLyricLine(
-                                            line = line,
-                                            isActive = isCurrent,
-                                            isPast = false,
-                                            smoothPositionProvider = { smoothPosState.value },
-                                            fontSize = 21.sp,
-                                            lineHeight = 27.sp,
-                                            accentGlow = palette.accentGlow,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
                                     }
                                 }
                             }
                         }
-                    }
 
-                    lyricsState.lyrics is Lyrics.Plain -> {
-                        Text(
-                            text = lyricsState.lyrics.text.lines().take(4).joinToString("\n"),
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                lineHeight = 25.sp,
-                            ),
-                            color = Color.White.copy(alpha = 0.90f),
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        lyricsState.lyrics is Lyrics.Plain -> {
+                            Text(
+                                text = lyricsState.lyrics.text.lines().take(5).joinToString("\n"),
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = 25.sp,
+                                ),
+                                color = Color.White.copy(alpha = 0.90f),
+                                maxLines = 5,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
 
-                    else -> Unit
+                        else -> Unit
+                    }
                 }
             }
         }

@@ -96,6 +96,7 @@ data class Artist(
     val id: String,
     val name: String,
     val albumCount: Int = 0,
+    val trackCount: Int = 0,
     val coverArtId: String? = null,
     val starred: Boolean = false,
     val albums: List<Album> = emptyList(),
