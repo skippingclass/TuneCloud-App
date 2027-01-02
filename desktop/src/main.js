@@ -32,10 +32,10 @@ if (process.platform === 'linux') {
 app.setName('TuneCloud');
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('disable-features', 'HardwareMediaKeyHandling,MediaSessionService');
-  app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations');
+  app.commandLine.appendSwitch('enable-features', 'WaylandWindowDecorations,OverlayScrollbars');
   app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
 } else {
-  app.commandLine.appendSwitch('enable-features', 'HardwareMediaKeyHandling,MediaSessionService');
+  app.commandLine.appendSwitch('enable-features', 'HardwareMediaKeyHandling,MediaSessionService,OverlayScrollbars');
 }
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
